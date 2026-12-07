@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>for loops only 🍓</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Caveat:wght@600;700&family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{
+  --pink:#ff8fb8; --pink2:#ffd1e2; --berry:#e0244f; --red:#b3123a;
+  --plum:#6b2a9e; --lav:#c9a5f2; --choc:#4a2418; --choc2:#6e3a26; --cream:#fff4f8;
+  --ink:#3a0f2a;
+  --display:"Bagel Fat One",system-ui,sans-serif;
+  --hand:"Caveat",cursive;
+  --body:"Figtree",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  font-family:var(--body);color:var(--ink);font-size:17px;line-height:1.55;overflow-x:hidden;
+  background:
+    radial-gradient(circle at 15% 10%, #ffc2d9 0, transparent 40%),
+    radial-gradient(circle at 90% 30%, #d9b8ff 0, transparent 45%),
+    radial-gradient(circle at 30% 95%, #ff9db8 0, transparent 40%),
+    linear-gradient(160deg,#ffe3ee,#f1dcff 55%,#ffd6e4);
+  background-attachment:fixed;
+}
+#rain{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.drop{position:absolute;top:-60px;font-size:24px;opacity:.75;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(115vh) rotate(var(--r))}}
+.screen{position:relative;z-index:1;min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;
+  padding:max(24px,env(safe-area-inset-top)) 18px max(24px,env(safe-area-inset-bottom))}
+.hide{display:none!important}
+.card{width:100%;max-width:520px;background:rgba(255,248,251,.92);backdrop-filter:blur(6px);border-radius:28px;padding:28px 22px;
+  box-shadow:0 20px 50px -20px rgba(107,42,158,.45),0 0 0 3px #fff inset;text-align:center}
+h1,h2{font-family:var(--display);font-weight:400;margin:0;line-height:1.05}
+h1{font-size:clamp(44px,12vw,72px);color:var(--plum)}
+h1 .amp{color:var(--berry);display:inline-block;transform:rotate(-8deg)}
+h2{font-size:clamp(28px,7vw,40px);color:var(--berry)}
+.hand{font-family:var(--hand);font-size:26px;color:var(--plum);line-height:1.2}
+.small{font-size:14px;color:#7a4a6e}
+.btn{font:800 17px var(--body);border:0;border-radius:999px;padding:14px 26px;cursor:pointer;color:#fff;
+  background:linear-gradient(135deg,var(--berry),var(--plum));box-shadow:0 8px 20px -8px var(--berry);margin-top:18px}
+.btn:active{transform:translateY(2px)}
+
+/* quiz */
+.progress{display:flex;justify-content:center;gap:6px;margin:6px 0 18px;font-size:22px}
+.progress span{filter:grayscale(1) opacity(.35);transition:.3s}
+.progress span.on{filter:none;transform:scale(1.15)}
+.q{font-weight:800;font-size:20px;margin:0 0 16px}
+.opts{display:grid;gap:10px}
+.opt{font:600 16px var(--body);text-align:left;padding:14px 16px;border-radius:16px;border:2px solid var(--pink2);background:#fff;color:var(--ink);cursor:pointer;transition:.15s}
+.opt:hover{border-color:var(--pink)}
+.opt.right{background:#ffe0ec;border-color:var(--berry)}
+.opt.wrong{animation:shake .4s;border-color:#bbb;opacity:.5}
+@keyframes shake{25%{transform:translateX(-8px)}50%{transform:translateX(8px)}75%{transform:translateX(-4px)}}
+.feedback{min-height:32px;margin-top:12px}
+
+/* envelope */
+.env{position:relative;width:min(320px,82vw);aspect-ratio:3/2;margin:26px auto 8px;cursor:pointer}
+.env .body{position:absolute;inset:0;background:linear-gradient(160deg,var(--pink),#ff6f9f);border-radius:14px;box-shadow:0 18px 40px -16px var(--red)}
+.env .flap{position:absolute;left:0;right:0;top:0;height:60%;background:linear-gradient(180deg,#ff7aa8,var(--pink));
+  clip-path:polygon(0 0,100% 0,50% 100%);transform-origin:top;transition:transform .7s;z-index:2;border-radius:14px 14px 0 0}
+.env.open .flap{transform:rotateX(180deg)}
+.seal{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);width:66px;height:66px;border-radius:50%;z-index:3;
+  background:radial-gradient(circle at 35% 30%,#ff5a7d,var(--red));display:grid;place-items:center;font-size:28px;
+  box-shadow:0 4px 10px rgba(0,0,0,.25);transition:.5s}
+.env.open .seal{transform:translate(-50%,-50%) scale(0);opacity:0}
+.pulse{animation:pulse 1.4s infinite}
+@keyframes pulse{50%{transform:translate(-50%,-50%) scale(1.08)}}
+
+/* letter */
+.letter{max-width:600px;text-align:left;padding:32px 24px;
+  background:repeating-linear-gradient(#fffafc 0 31px,#f6d9e7 31px 32px);}
+.letter p{margin:0 0 16px}
+.letter .to{font-family:var(--hand);font-size:38px;color:var(--berry);margin-bottom:6px}
+.sig{font-family:var(--hand);font-size:36px;color:var(--plum);margin-top:6px}
+.scratch{position:relative;border-radius:16px;margin:14px 0;min-height:86px;background:#fff0f6;border:2px dashed var(--pink);overflow:hidden}
+.scratch .hidden{padding:16px 18px;font-weight:600;font-size:18px;color:var(--red)}
+.scratch .hidden.spicy{color:var(--plum)}
+.scratch canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;transition:opacity .6s}
+.scratch.done canvas{opacity:0;pointer-events:none}
+.hint{font-family:var(--hand);font-size:22px;color:var(--plum);text-align:center;margin:4px 0 0}
+.finale{text-align:center;margin-top:20px}
+.finale .big{font-family:var(--display);font-size:clamp(30px,8vw,44px);color:var(--plum);line-height:1.1}
+.finale .big em{font-style:normal;color:var(--berry)}
+.fly{position:fixed;font-size:28px;pointer-events:none;z-index:50;animation:fly 1.8s ease-out forwards}
+@keyframes fly{to{transform:translate(var(--dx),var(--dy)) rotate(var(--r));opacity:0}}
+.fade-in{animation:fadeIn .8s both}
+@keyframes fadeIn{from{opacity:0;transform:translateY(16px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="rain" aria-hidden="true"></div>
+
+<!-- 1. LOCK -->
+<section class="screen" id="s-lock">
+  <div class="card fade-in">
+    <div class="hand">a letter for</div>
+    <h1>loops <span class="amp">🔒</span></h1>
+    <p>This letter only opens for one person. Prove you're the real loops by passing a little test about us.</p>
+    <p class="small">6 questions. Get them all right and it opens. Wrong answers are allowed, I'm not that mean 😋</p>
+    <button class="btn" id="start">I'm the real loops 🍓</button>
+  </div>
+</section>
+
+<!-- 2. QUIZ -->
+<section class="screen hide" id="s-quiz">
+  <div class="card">
+    <div class="progress" id="prog"></div>
+    <p class="q" id="q"></p>
+    <div class="opts" id="opts"></div>
+    <div class="feedback hand" id="fb"></div>
+  </div>
+</section>
+
+<!-- 3. ENVELOPE -->
+<section class="screen hide" id="s-env">
+  <div class="card fade-in">
+    <h2>verified: real loops 💜</h2>
+    <p class="hand">tap the seal, baby</p>
+    <div class="env" id="env" role="button" tabindex="0" aria-label="Open the letter">
+      <div class="body"></div>
+      <div class="flap"></div>
+      <div class="seal pulse">🍓</div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. LETTER -->
+<section class="screen hide" id="s-letter">
+  <div class="card letter fade-in">
+    <div class="to">Dear loops,</div>
+    <p>Happy letter day, baby. I could just text you this, but you know me. I had to build something.</p>
+    <p>97,244 messages, 1,626 "i love you"s, 2,635 😋s, and somehow I still have more to say. Most of it is hidden under chocolate below. Scratch it off, one bar at a time.</p>
+
+    <div class="scratch" data-i="0"><div class="hidden">I love your munchkin smile. It's the cutest thing I've ever seen and it fixes my whole day, every single time.</div><canvas></canvas></div>
+    <div class="scratch" data-i="1"><div class="hidden">I love your kisses. Honestly, I think about them way more than I should. In class. In meetings. Right now.</div><canvas></canvas></div>
+    <div class="scratch" data-i="2"><div class="hidden">I love your soft babiness. Every smush, every "SMUSH YOU SO MUCHHHH", every "I GET SHY HAR BAAR". You're the softest person I know and you're all mine.</div><canvas></canvas></div>
+    <div class="scratch" data-i="3"><div class="hidden spicy">And the next time I see you, I'm going to press you up against the wall and kiss you so hard we both forget everything else. 🍓🍫</div><canvas></canvas></div>
+    <p class="hint" id="hint">scratch the chocolate 👆</p>
+
+    <div class="finale hide" id="finale">
+      <p>You're my favourite person, my best soonday, and the only one I ever wanna marry. Thank you for being so so shtrobely to me.</p>
+      <div class="big">porpil shtrobely <em>tonight?</em> 😋</div>
+      <div class="sig">your lilo</div>
+      <button class="btn" id="smush">Send lilo a smush 💜</button>
+    </div>
+  </div>
+</section>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // falling strawberries, chocolate and hearts
+  var rain=$('rain'), items=['🍓','🍫','💗','💜','🍓','❤️'];
+  function drop(){
+    if(reduce||document.hidden)return;
+    var d=document.createElement('span');d.className='drop';
+    d.textContent=items[Math.floor(Math.random()*items.length)];
+    d.style.left=Math.random()*100+'vw';
+    d.style.fontSize=(16+Math.random()*18)+'px';
+    d.style.animationDuration=(6+Math.random()*6)+'s';
+    d.style.setProperty('--r',(Math.random()*360-180)+'deg');
+    rain.appendChild(d);setTimeout(function(){d.remove()},12500);
+  }
+  setInterval(drop,650);
+
+  function show(id){['s-lock','s-quiz','s-env','s-letter'].forEach(function(s){$(s).classList.toggle('hide',s!==id)});window.scrollTo(0,0)}
+
+  function burst(x,y,n){
+    if(reduce)return;
+    var em=['🍓','💜','😋','🍫','💗'];
+    for(var i=0;i<n;i++){var s=document.createElement('span');s.className='fly';s.textContent=em[i%em.length];
+      s.style.left=x+'px';s.style.top=y+'px';
+      s.style.setProperty('--dx',(Math.random()*360-180)+'px');s.style.setProperty('--dy',(-100-Math.random()*320)+'px');s.style.setProperty('--r',(Math.random()*120-60)+'deg');
+      document.body.appendChild(s);setTimeout(function(n){return function(){n.remove()}}(s),1900);}
+  }
+
+  // QUIZ
+  var Q=[
+    {q:"What's our official emoji? (We've sent it 2,635 times)",o:["🥺","😋","❤️","😭"],a:1},
+    {q:"When was our very first soonday?",o:["14 February 2025","6 September 2025","24 February 2026","1 January 2025"],a:1},
+    {q:"Who has said \"i love you\" more times in our chat?",o:["loops, obviously","lilo (982 vs 644)","exactly tied","nobody counts that"],a:1},
+    {q:"What was item #2 on your hostel packing list?",o:["SKIRT","SNACKS","KUROMI","aapka novel"],a:2},
+    {q:"What's our biggest chat day ever? (2,344 messages)",o:["13 May","2 May","23 August","26 September"],a:0},
+    {q:"What does \"porpil shtrobely\" mean?",o:["a smoothie order","our playlist, Purple Strawberry","a kuromi plushie","your nail colour"],a:1}
+  ];
+  var wrongLines=["hmm, are you sure you're loops? 🤨","nope! try again baby 😋","the real loops would know this...","close, but no smush yet"];
+  var rightLines=["correct 💜","that's my girl 🍓","shtrobely! 😋","obviously 💗","yes baby!","ok you're definitely loops 💜"];
+  var qi=0, locked=false;
+
+  function renderQ(){
+    var prog=$('prog');prog.innerHTML='';
+    for(var i=0;i<Q.length;i++){var s=document.createElement('span');s.textContent='🍓';if(i<qi)s.className='on';prog.appendChild(s)}
+    $('q').textContent=(qi+1)+'. '+Q[qi].q;
+    $('fb').textContent='';
+    var box=$('opts');box.innerHTML='';
+    Q[qi].o.forEach(function(t,i){
+      var b=document.createElement('button');b.className='opt';b.type='button';b.textContent=t;
+      b.onclick=function(){pick(i,b)};box.appendChild(b);
+    });
+    locked=false;
+  }
+  function pick(i,b){
+    if(locked)return;
+    if(i===Q[qi].a){
+      locked=true;b.classList.add('right');$('fb').textContent=rightLines[qi%rightLines.length];
+      var r=b.getBoundingClientRect();burst(r.left+r.width/2,r.top,10);
+      setTimeout(function(){qi++; if(qi<Q.length)renderQ(); else show('s-env');},900);
+    }else{
+      b.classList.add('wrong');b.disabled=true;
+      $('fb').textContent=wrongLines[Math.floor(Math.random()*wrongLines.length)];
+    }
+  }
+  $('start').onclick=function(){show('s-quiz');renderQ()};
+
+  // ENVELOPE
+  var env=$('env'),opened=false;
+  function openEnv(){
+    if(opened)return;opened=true;env.classList.add('open');
+    var r=env.getBoundingClientRect();burst(r.left+r.width/2,r.top+r.height/2,26);
+    setTimeout(function(){show('s-letter');setupScratch()},1100);
+  }
+  env.onclick=openEnv;
+  env.onkeydown=function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();openEnv()}};
+
+  // SCRATCH CARDS
+  var doneCount=0, cards;
+  function setupScratch(){
+    cards=[].slice.call(document.querySelectorAll('.scratch'));
+    cards.forEach(initCard);
+  }
+  function initCard(card){
+    var cv=card.querySelector('canvas'), ctx=cv.getContext('2d');
+    var dpr=window.devicePixelRatio||1, w=card.clientWidth, h=card.clientHeight;
+    cv.width=w*dpr;cv.height=h*dpr;ctx.scale(dpr,dpr);
+    // chocolate bar
+    var g=ctx.createLinearGradient(0,0,w,h);g.addColorStop(0,'#6e3a26');g.addColorStop(1,'#3e1c12');
+    ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+    var cols=Math.max(3,Math.round(w/70)), rows=Math.max(1,Math.round(h/45));
+    ctx.strokeStyle='rgba(0,0,0,.28)';ctx.lineWidth=3;
+    for(var c=1;c<cols;c++){ctx.beginPath();ctx.moveTo(c*w/cols,0);ctx.lineTo(c*w/cols,h);ctx.stroke()}
+    for(var r=1;r<rows;r++){ctx.beginPath();ctx.moveTo(0,r*h/rows);ctx.lineTo(w,r*h/rows);ctx.stroke()}
+    ctx.strokeStyle='rgba(255,255,255,.08)';ctx.lineWidth=2;
+    for(c=1;c<cols;c++){ctx.beginPath();ctx.moveTo(c*w/cols+3,0);ctx.lineTo(c*w/cols+3,h);ctx.stroke()}
+    ctx.fillStyle='#ffd1e2';ctx.font='700 24px Caveat, cursive';ctx.textAlign='center';ctx.textBaseline='middle';
+    var labels=['scratch me 🍫','scratch me too 🍓','keep going 💗','the spicy one 🌶️'];
+    ctx.fillText(labels[+card.dataset.i]||'scratch me',w/2,h/2);
+    ctx.globalCompositeOperation='destination-out';
+
+    var down=false, moves=0, done=false;
+    function pos(e){var r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
+    function scratch(e){
+      var p=pos(e);ctx.beginPath();ctx.arc(p[0],p[1],24,0,Math.PI*2);ctx.fill();
+      if(++moves%8===0)check();
+    }
+    function check(){
+      if(done)return;
+      var data=ctx.getImageData(0,0,cv.width,cv.height).data, clear=0, total=0;
+      for(var i=3;i<data.length;i+=64){total++;if(data[i]===0)clear++}
+      if(clear/total>0.5){
+        done=true;card.classList.add('done');
+        var r=card.getBoundingClientRect();burst(r.left+r.width/2,r.top+20,12);
+        doneCount++;
+        if(doneCount===cards.length){
+          $('hint').classList.add('hide');
+          var f=$('finale');f.classList.remove('hide');f.classList.add('fade-in');
+          setTimeout(function(){f.scrollIntoView({behavior:'smooth',block:'center'})},200);
+        }
+      }
+    }
+    cv.addEventListener('pointerdown',function(e){down=true;cv.setPointerCapture(e.pointerId);scratch(e)});
+    cv.addEventListener('pointermove',function(e){if(down)scratch(e)});
+    cv.addEventListener('pointerup',function(){down=false;check()});
+    cv.addEventListener('pointercancel',function(){down=false});
+  }
+
+  // SMUSH
+  $('smush').onclick=function(){
+    var b=this,r=b.getBoundingClientRect();burst(r.left+r.width/2,r.top,30);
+    b.textContent='smush delivered 💜';
+    setTimeout(function(){b.textContent='send another smush 🍓'},1600);
+  };
+})();
+</script>
+</body>
+</html>
