@@ -38,13 +38,18 @@ input[type=range]{accent-color:var(--acc);width:180px;height:44px}
 </style>
 <section class="band">
   <h1>Invisibility cloak, running live</h1>
-  <p>The red cloth disappears and you see the room behind it. Tap anything on the screen, like the blue shirt, to make that color vanish instead. Press "Use my camera" to try it on yourself.</p>
-  <p style="font-size:14px">Best results: hold up a bright, plain cloth or towel (green, blue or red). Move fully out of view during the 5 second countdown so it can save the empty background.</p>
+  <p>Two ways to vanish. <b>Cloth color</b>: hold up a bright cloth and tap it. <b>AI: my clothes</b>: no cloth needed, an AI model finds your clothes and makes them disappear.</p>
+  <p style="font-size:14px">Press "Use my camera", then move fully out of view during the 5 second countdown so it can save the empty room.</p>
   <div class="stage">
     <canvas id="view" width="480" height="270" aria-label="Live invisibility cloak effect"></canvas>
     <div class="hint" id="hint"></div>
   </div>
-  <div class="modes" role="group" aria-label="Effect mode">
+  <div class="modes" role="group" aria-label="What disappears" id="srcRow">
+    <button data-s="color" aria-pressed="true">Cloth color</button>
+    <button data-s="ai" aria-pressed="false">AI: my clothes</button>
+    <span id="aiStat" style="color:var(--mute);font-size:14px;align-self:center"></span>
+  </div>
+  <div class="modes" role="group" aria-label="Effect mode" id="modeRow">
     <button data-m="invisible" aria-pressed="true">Invisible</button>
     <button data-m="predator" aria-pressed="false">Predator</button>
     <button data-m="portal" aria-pressed="false">Portal</button>
@@ -53,15 +58,19 @@ input[type=range]{accent-color:var(--acc);width:180px;height:44px}
     <button data-m="off" aria-pressed="false">Effect off</button>
   </div>
   <div class="row">
-    <label for="tol">Color tolerance</label>
-    <input id="tol" type="range" min="6" max="45" value="12">
-    <span id="tolv">12</span>
-    <span id="sw" hidden title="Picked color" style="width:28px;height:28px;border-radius:50%;border:2px solid #fff"></span>
     <button id="camBtn">Use my camera</button>
     <button id="recBtn" hidden>Record</button>
     <a id="dl" hidden style="color:var(--acc);font-weight:600">Download clip</a>
-    <button id="demoBtn" hidden>Back to demo scene</button>
     <button id="bgBtn" hidden>Recapture background</button>
+    <button id="demoBtn" hidden>Back to demo scene</button>
+  </div>
+  <div class="row" id="colorRow">
+    <label for="tol">Color tolerance</label>
+    <input id="tol" type="range" min="6" max="45" value="14">
+    <span id="tolv">14</span>
+    <span id="sws" style="display:flex;gap:6px"></span>
+    <button id="clrBtn">Clear colors</button>
+    <label style="display:inline-flex;gap:6px;align-items:center;min-height:44px"><input type="checkbox" id="aiAssist" checked style="width:20px;height:20px;accent-color:var(--acc)"> AI cleanup</label>
   </div>
 </section>
 
@@ -73,31 +82,31 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 .how{background:var(--panel);border-radius:14px;padding:18px 20px;border:1px solid var(--line)}
 .how h3{margin:0 0 8px;font:600 17px Sora,sans-serif}
 code{font-size:14px;color:var(--acc);overflow-wrap:anywhere}
+.sw{width:26px;height:26px;border-radius:50%;border:2px solid #fff}
 @media(max-width:700px){.try{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="band try">
   <div>
-    <h2>No camera? Use a video</h2>
+    <h2>Tips for a clean mask</h2>
     <ol>
-      <li>Prop your phone so it stays still.</li>
-      <li>Start recording with nobody in view, and wait 2 seconds.</li>
-      <li>Walk in holding a solid colored cloth or towel.</li>
-      <li>Pick the video below, then tap the cloth on the screen.</li>
+      <li>Keep the camera still, and use good light so it sees real color.</li>
+      <li>Cloth mode: tap 3 to 5 spots on the cloth, both lit and shaded parts.</li>
+      <li>Use "Show mask" and the slider until only the cloth is white.</li>
+      <li>AI mode works with any shirt, even a dark one.</li>
     </ol>
-    <label class="btn big">Choose or record a video
+    <label class="btn big">No camera? Use a video
       <input id="file" type="file" accept="video/*">
     </label>
-    <p style="margin-top:12px;font-size:14px">The video stays on your phone. Nothing is uploaded.</p>
+    <p style="margin-top:12px;font-size:14px">Start the video with nobody in view for 2 seconds. It stays on your device; nothing is uploaded.</p>
   </div>
   <div class="how">
     <h3>How it works</h3>
     <ol>
-      <li>Save one frame of the empty background.</li>
-      <li>Find every pixel close to the cloth color (HSV hue match).</li>
-      <li>Blur that mask so the edges look soft.</li>
-      <li>Swap those pixels for the background, a warped copy, or a starfield.</li>
+      <li>Save a frame of the empty room.</li>
+      <li>Build a mask: cloth color match, or the AI's "clothes" layer (MediaPipe, runs in your browser).</li>
+      <li>Clean it: drop pixels that match the room, keep only big blobs, smooth over time.</li>
+      <li>Correct for camera shake and brightness changes, then swap the masked pixels for the room, a warp, or a starfield.</li>
     </ol>
-    <p style="font-size:14px;margin:0">The Python version does the same with OpenCV on your webcam: <code>python invisibility_cloak.py</code></p>
   </div>
 </section>
 
@@ -105,15 +114,16 @@ code{font-size:14px;color:var(--acc);overflow-wrap:anywhere}
 
 <script>
 {
-const W=480,H=270,N=W*H;
-const view=document.getElementById('view'),vctx=view.getContext('2d');
+const W=480,H=270,N=W*H,SW=120,SH=67,SD=4;
+const $=id=>document.getElementById(id);
+const view=$('view'),vctx=view.getContext('2d'),hint=$('hint'),vid=$('vid');
 const work=document.createElement('canvas');work.width=W;work.height=H;
 const wctx=work.getContext('2d',{willReadFrequently:true});
-const sw=document.getElementById('sw');
 const sc=document.createElement('canvas');sc.width=W;sc.height=H;
 const sctx=sc.getContext('2d',{willReadFrequently:true});
-const hint=document.getElementById('hint'),vid=document.getElementById('vid');
-const S={mode:'invisible',tol:12,src:'demo',bg:null,pick:null,last:null,count:0};
+const ycc=(r,g,b)=>[.299*r+.587*g+.114*b,-.169*r-.331*g+.5*b,.5*r-.419*g-.081*b];
+const DEMO_RED=ycc(200,16,46);
+const S={mode:'invisible',src:'demo',maskSrc:'color',aiAssist:true,tol:14,bg:null,samples:[DEMO_RED],preset:true,last:null,count:0,frame:0};
 
 /* ---------- demo scene ---------- */
 function room(c){
@@ -137,7 +147,6 @@ function person(c,x,t){
   c.fillStyle='#e2b48e';c.beginPath();c.arc(x,70,22,0,7);c.fill();
   c.fillStyle='#2a1d14';c.beginPath();c.arc(x,64,23,Math.PI,0);c.fill();
   c.fillStyle='#111';c.fillRect(x-9,70,4,4);c.fillRect(x+5,70,4,4);
-  // cloth held up in front of the body
   c.fillStyle='#c8102e';c.beginPath();c.moveTo(x-46,104);c.lineTo(x+46,104);
   for(let i=0;i<=8;i++){const px=x+46-i*11.5;c.lineTo(px,200+Math.sin(i*1.3+t*4)*6);}
   c.closePath();c.fill();
@@ -146,34 +155,108 @@ function person(c,x,t){
 }
 room(wctx);const demoBg=wctx.getImageData(0,0,W,H).data.slice();
 
-/* ---------- color + mask ---------- */
-function hsv(r,g,b){
-  const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;
-  if(d){if(mx===r)h=((g-b)/d+6)%6;else if(mx===g)h=(b-r)/d+2;else h=(r-g)/d+4;h*=60;}
-  return [h,mx?d/mx:0,mx/255];
+/* ---------- AI segmentation (MediaPipe, loaded on demand) ---------- */
+const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3';
+const MODEL='https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite';
+let seg=null,ai='off',lastTs=0;
+const clothes=new Float32Array(N),body=new Float32Array(N);
+const aiStat=$('aiStat');
+function showAi(){aiStat.textContent={off:'',loading:'Loading AI model...',ready:'AI ready',failed:'AI could not load. Cloth color still works.'}[ai];}
+async function loadAI(){
+  if(ai!=='off')return;ai='loading';showAi();
+  try{
+    const v=await import(MP+'/vision_bundle.mjs');
+    const fs=await v.FilesetResolver.forVisionTasks(MP+'/wasm');
+    const o=d=>({baseOptions:{modelAssetPath:MODEL,delegate:d},runningMode:'VIDEO',outputConfidenceMasks:true,outputCategoryMask:false});
+    try{seg=await v.ImageSegmenter.createFromOptions(fs,o('GPU'));}catch(e){seg=await v.ImageSegmenter.createFromOptions(fs,o('CPU'));}
+    ai='ready';
+  }catch(e){console.error(e);ai='failed';}
+  showAi();
 }
-const raw=new Float32Array(N),tmp=new Float32Array(N),A=new Float32Array(N);
+function copyMask(m,dst,inv){
+  const a=m.getAsFloat32Array(),mw=m.width,mh=m.height;
+  if(mw===W&&mh===H){for(let i=0;i<N;i++)dst[i]=inv?1-a[i]:a[i];return;}
+  for(let y=0,i=0;y<H;y++){const sy=(y*mh/H|0)*mw;for(let x=0;x<W;x++,i++){const v=a[sy+(x*mw/W|0)];dst[i]=inv?1-v:v;}}
+}
+function runAI(now){
+  if(ai!=='ready')return false;
+  lastTs=Math.max(now,lastTs+1);
+  try{
+    const r=seg.segmentForVideo(work,lastTs),m=r.confidenceMasks;
+    const ok=m&&m.length>=5;
+    if(ok){copyMask(m[0],body,true);copyMask(m[4],clothes,false);}
+    r.close&&r.close();return ok;
+  }catch(e){console.error(e);return false;}
+}
+
+/* ---------- background: shift + brightness correction ---------- */
+const bgAdj=new Uint8ClampedArray(N*4),fs=new Float32Array(SW*SH),bs=new Float32Array(SW*SH);
+let shift=[0,0],gain=1,bgSmallFor=null;
+function small(d,out){for(let y=0;y<SH;y++)for(let x=0;x<SW;x++){const j=((y*SD)*W+x*SD)*4;out[y*SW+x]=.299*d[j]+.587*d[j+1]+.114*d[j+2];}}
+function track(d,bg,useAI){
+  if(bgSmallFor!==bg){small(bg,bs);bgSmallFor=bg;shift=[0,0];gain=1;}
+  small(d,fs);
+  const ok=i=>{const k=(Math.floor(i/SW)*SD)*W+(i%SW)*SD;return A[k]<.05&&(!useAI||body[k]<.2);};
+  // brightness: compare still-visible room pixels
+  let sf=0,sb=0;for(let i=0;i<SW*SH;i+=3)if(ok(i)){sf+=fs[i];sb+=bs[i];}
+  if(sb>0)gain=gain*.8+Math.min(1.6,Math.max(.6,sf/sb))*.2;
+  // shift: small search, only move if clearly better
+  const R=3;let best=null,bc=1e18,cur=1e18;
+  for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){
+    let c=0,n=0;
+    for(let y=R;y<SH-R;y+=2)for(let x=R;x<SW-R;x+=2){const i=y*SW+x;if(!ok(i))continue;c+=Math.abs(fs[i]-bs[(y+dy)*SW+x+dx]*gain);n++;}
+    if(!n)continue;c/=n;
+    if(c<bc){bc=c;best=[dx*SD,dy*SD];}
+    if(dx*SD===shift[0]&&dy*SD===shift[1])cur=c;
+  }
+  if(best&&bc<cur*.93)shift=best;
+}
+function buildBg(bg){
+  const [dx,dy]=shift,g=gain;
+  for(let y=0,i=0;y<H;y++){const sy=Math.min(H-1,Math.max(0,y+dy));
+    for(let x=0;x<W;x++,i+=4){const k=(sy*W+Math.min(W-1,Math.max(0,x+dx)))*4;
+      bgAdj[i]=bg[k]*g;bgAdj[i+1]=bg[k+1]*g;bgAdj[i+2]=bg[k+2]*g;bgAdj[i+3]=255;}}
+  return bgAdj;
+}
+
+/* ---------- mask ---------- */
+const raw=new Float32Array(N),tmp=new Float32Array(N),A=new Float32Array(N),bin=new Uint8Array(N),lab=new Int32Array(N),stack=new Int32Array(N);
 function blur(a,b,r){
   for(let y=0;y<H;y++){let s=0;const o=y*W;for(let x=-r;x<=r;x++)s+=a[o+Math.min(W-1,Math.max(0,x))];
     for(let x=0;x<W;x++){b[o+x]=s/(2*r+1);s+=a[o+Math.min(W-1,x+r+1)]-a[o+Math.max(0,x-r)];}}
   for(let x=0;x<W;x++){let s=0;for(let y=-r;y<=r;y++)s+=b[Math.min(H-1,Math.max(0,y))*W+x];
     for(let y=0;y<H;y++){a[y*W+x]=s/(2*r+1);s+=b[Math.min(H-1,y+r+1)*W+x]-b[Math.max(0,y-r)*W+x];}}
 }
-const ycc=(r,g,b)=>[.299*r+.587*g+.114*b,-.169*r-.331*g+.5*b,.5*r-.419*g-.081*b];
-function mask(d,bg){
-  const [py,pb,pr]=S.pick,ct=S.tol*1.3,ct2=ct*ct,yt=70+S.tol*2;
-  for(let i=0,j=0;i<N;i++,j+=4){
-    const r=d[j],g=d[j+1],b=d[j+2];
-    const y=.299*r+.587*g+.114*b,cb=-.169*r-.331*g+.5*b,cr=.5*r-.419*g-.081*b;
-    // brightness-normalised chroma so shadows on the cloth still match
-    const k=Math.max(30,py)/Math.max(30,y),db=cb*k-pb,dr=cr*k-pr;
-    let hit=(db*db+dr*dr<ct2)&&Math.abs(y-py)<yt;
-    // ignore pixels that look the same as the saved background
-    if(hit&&bg&&Math.abs(r-bg[j])+Math.abs(g-bg[j+1])+Math.abs(b-bg[j+2])<45)hit=false;
-    raw[i]=hit?1:0;
+function keepBig(){ // remove small specks, keep blobs at least 30% of the biggest
+  lab.fill(0);const sizes=[0];let L=0;
+  for(let p=0;p<N;p++){if(!bin[p]||lab[p])continue;L++;let sp=0,n=0;stack[sp++]=p;lab[p]=L;
+    while(sp){const q=stack[--sp];n++;const x=q%W;
+      if(x>0&&bin[q-1]&&!lab[q-1]){lab[q-1]=L;stack[sp++]=q-1;}
+      if(x<W-1&&bin[q+1]&&!lab[q+1]){lab[q+1]=L;stack[sp++]=q+1;}
+      if(q>=W&&bin[q-W]&&!lab[q-W]){lab[q-W]=L;stack[sp++]=q-W;}
+      if(q<N-W&&bin[q+W]&&!lab[q+W]){lab[q+W]=L;stack[sp++]=q+W;}}
+    sizes.push(n);}
+  const mx=Math.max(...sizes),min=Math.max(250,mx*.3);
+  for(let p=0;p<N;p++)raw[p]=lab[p]&&sizes[lab[p]]>=min?1:0;
+}
+function buildMask(d,bg,useAI){
+  if(S.maskSrc==='ai'){
+    for(let i=0;i<N;i++)raw[i]=clothes[i];
+  }else{
+    const ct=S.tol*1.3,ct2=ct*ct,yt=70+S.tol*2,sm=S.samples;
+    for(let i=0,j=0;i<N;i++,j+=4){
+      const r=d[j],g=d[j+1],b=d[j+2],y=.299*r+.587*g+.114*b,cb=-.169*r-.331*g+.5*b,cr=.5*r-.419*g-.081*b;
+      let hit=false;
+      for(let s=0;s<sm.length&&!hit;s++){const p=sm[s],k=Math.max(30,p[0])/Math.max(30,y),db=cb*k-p[1],dr=cr*k-p[2];
+        hit=db*db+dr*dr<ct2&&Math.abs(y-p[0])<yt;}
+      if(hit&&Math.abs(r-bg[j])+Math.abs(g-bg[j+1])+Math.abs(b-bg[j+2])<45)hit=false;
+      if(hit&&useAI&&body[i]<.3)hit=false;
+      raw[i]=hit?1:0;
+    }
   }
-  blur(raw,tmp,2);blur(raw,tmp,3);
-  for(let i=0;i<N;i++){const v=(raw[i]-.25)/.5;A[i]=v<0?0:v>1?1:v;}
+  blur(raw,tmp,2);for(let i=0;i<N;i++)bin[i]=raw[i]>.3?1:0;
+  keepBig();blur(raw,tmp,3);
+  for(let i=0;i<N;i++){let v=(raw[i]-.2)/.6;v=v<0?0:v>1?1:v;A[i]=A[i]*.45+v*.55;}
 }
 
 /* ---------- effects ---------- */
@@ -182,7 +265,7 @@ for(let i=0;i<260;i++){st.x[i]=Math.random()*2-1;st.y[i]=Math.random()*2-1;st.z[
 function stars(){
   sctx.fillStyle='#160a26';sctx.fillRect(0,0,W,H);
   for(let i=0;i<260;i++){
-    st.z[i]-=.012;let px=st.x[i]/st.z[i]*W/2+W/2,py=st.y[i]/st.z[i]*H/2+H/2;
+    st.z[i]-=.012;const px=st.x[i]/st.z[i]*W/2+W/2,py=st.y[i]/st.z[i]*H/2+H/2;
     if(st.z[i]<.02||px<0||px>=W||py<0||py>=H){st.x[i]=Math.random()*2-1;st.y[i]=Math.random()*2-1;st.z[i]=1;continue;}
     const r=1+2.5*(1-st.z[i]);sctx.fillStyle=`rgba(230,240,255,${1.1-st.z[i]})`;sctx.fillRect(px,py,r,r);
   }
@@ -190,11 +273,10 @@ function stars(){
 }
 const jet=v=>[1.5-Math.abs(4*v-3),1.5-Math.abs(4*v-2),1.5-Math.abs(4*v-1)].map(c=>255*Math.min(1,Math.max(0,c)));
 function render(d,bg,t){
-  const out=vctx.createImageData(W,H),o=out.data,m=S.mode;
-  const sp=m==='portal'?stars():null;
+  const out=vctx.createImageData(W,H),o=out.data,m=S.mode,sp=m==='portal'?stars():null;
   for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++){
     const j=i*4,a=A[i];let r=d[j],g=d[j+1],b=d[j+2];
-    if(m==='mask'){const v=a*255;r=d[j]*.25+v;g=d[j+1]*.25+v;b=d[j+2]*.25+v;}
+    if(m==='mask'){const v=a*255;r=r*.25+v;g=g*.25+v;b=b*.25+v;}
     else if(m==='thermal'){
       const [hr,hg,hb]=jet((.3*r+.59*g+.11*b)/255),[cr,cg,cb]=jet((.3*bg[j]+.59*bg[j+1]+.11*bg[j+2])/765);
       r=hr+(cr-hr)*a;g=hg+(cg-hg)*a;b=hb+(cb-hb)*a;
@@ -206,7 +288,7 @@ function render(d,bg,t){
               sy=Math.min(H-1,Math.max(0,Math.round(y+4*Math.cos(x/10+t*4)))),k=(sy*W+sx)*4;
         br=bg[k]+rim*60;bgc=bg[k+1]+rim*60;bb=bg[k+2]+rim*60;rim=0;
       }else{br=sp[j];bgc=sp[j+1];bb=sp[j+2];}
-      r+= (br-r)*a;g+=(bgc-g)*a;b+=(bb-b)*a;
+      r+=(br-r)*a;g+=(bgc-g)*a;b+=(bb-b)*a;
       if(rim){r+=rim*60;g+=rim*230;b+=rim*255;}
     }
     o[j]=r;o[j+1]=g;o[j+2]=b;o[j+3]=255;
@@ -222,53 +304,72 @@ function drawVideo(){
   wctx.drawImage(vid,(W-dw)/2,(H-dh)/2,dw,dh);
   if(S.src==='cam')wctx.restore();return true;
 }
+const raw2img=d=>vctx.putImageData(new ImageData(d,W,H),0,0);
 const t0=performance.now();
 function tick(now){
+  requestAnimationFrame(tick);
   const t=(now-t0)/1000;let bg;
   if(S.src==='demo'){room(wctx);person(wctx,W/2+Math.sin(t*.6)*130,t);bg=demoBg;}
-  else if(S.src==='cam'&&S.count){
-    if(!drawVideo()){requestAnimationFrame(tick);return;}
-    const left=5-(now-S.count)/1000;
-    if(left<=0){S.bg=wctx.getImageData(0,0,W,H).data.slice();S.count=0;}
-    else{vctx.putImageData(wctx.getImageData(0,0,W,H),0,0);hint.textContent='Move fully out of view: '+Math.ceil(left);requestAnimationFrame(tick);return;}
+  else{
+    if(!drawVideo())return;
+    if(S.src==='cam'&&S.count){
+      const left=5-(now-S.count)/1000;
+      if(left>0){raw2img(wctx.getImageData(0,0,W,H).data);hint.textContent='Move fully out of view: '+Math.ceil(left);return;}
+      S.bg=wctx.getImageData(0,0,W,H).data.slice();S.count=0;A.fill(0);
+    }
     bg=S.bg;
   }
-  else{if(!drawVideo()){requestAnimationFrame(tick);return;}bg=S.bg;}
   const d=wctx.getImageData(0,0,W,H).data;S.last=d;
-  if(!bg){hint.textContent='Getting the background...';vctx.putImageData(new ImageData(d,W,H),0,0);}
-  else if(!S.pick){hint.textContent='Tap the cloth to pick its color';vctx.putImageData(new ImageData(d,W,H),0,0);}
-  else if(S.mode==='off'){hint.textContent='';vctx.putImageData(new ImageData(d,W,H),0,0);}
-  else{hint.textContent='';mask(d,bg);render(d,bg,t);}
-  requestAnimationFrame(tick);
+  if(!bg){hint.textContent='Getting the background...';raw2img(d);return;}
+  const wantAI=S.maskSrc==='ai'||(S.aiAssist&&S.src!=='demo');
+  if(wantAI&&ai==='off')loadAI();
+  const aiOk=wantAI&&runAI(now);
+  if(S.src!=='demo'&&S.frame++%3===0)track(d,bg,aiOk);
+  if(S.maskSrc==='ai'&&!aiOk){hint.textContent=ai==='failed'?'AI could not load here. Switch to Cloth color.':'Loading AI model...';raw2img(d);return;}
+  if(S.maskSrc==='color'&&!S.samples.length){hint.textContent='Tap the cloth to pick its color. Tap 3 to 5 spots for a better mask.';raw2img(d);return;}
+  if(S.mode==='off'){hint.textContent='';raw2img(d);return;}
+  hint.textContent='';
+  const b=S.src==='demo'?bg:buildBg(bg);
+  buildMask(d,b,aiOk&&S.maskSrc==='color');
+  render(d,b,t);
 }
-S.pick=ycc(200,16,46);
 requestAnimationFrame(tick);
 
 /* ---------- controls ---------- */
+const sws=$('sws');
+function drawSw(){sws.innerHTML=S.samples.map(p=>{const [y,cb,cr]=p,r=y+1.402*cr,g=y-.344*cb-.714*cr,b=y+1.772*cb;
+  return `<span class="sw" style="background:rgb(${r|0},${g|0},${b|0})"></span>`;}).join('');}
 view.addEventListener('pointerdown',e=>{
-  if(!S.last)return;const r=view.getBoundingClientRect();
+  if(!S.last||S.maskSrc!=='color')return;const r=view.getBoundingClientRect();
   const cx=Math.round((e.clientX-r.left)/r.width*W),cy=Math.round((e.clientY-r.top)/r.height*H);
-  let rs=0,gs=0,bs=0,n=0;
-  for(let y=cy-2;y<=cy+2;y++)for(let x=cx-2;x<=cx+2;x++){if(x<0||y<0||x>=W||y>=H)continue;const j=(y*W+x)*4;rs+=S.last[j];gs+=S.last[j+1];bs+=S.last[j+2];n++;}
-  if(n){S.pick=ycc(rs/n,gs/n,bs/n);sw.style.background=`rgb(${rs/n|0},${gs/n|0},${bs/n|0})`;sw.hidden=false;}
+  let rs=0,gs=0,bs2=0,n=0;
+  for(let y=cy-2;y<=cy+2;y++)for(let x=cx-2;x<=cx+2;x++){if(x<0||y<0||x>=W||y>=H)continue;const j=(y*W+x)*4;rs+=S.last[j];gs+=S.last[j+1];bs2+=S.last[j+2];n++;}
+  if(!n)return;
+  if(S.preset){S.samples=[];S.preset=false;}
+  S.samples.push(ycc(rs/n,gs/n,bs2/n));if(S.samples.length>6)S.samples.shift();drawSw();
 });
-document.querySelectorAll('.modes button').forEach(b=>b.addEventListener('click',()=>{
-  S.mode=b.dataset.m;document.querySelectorAll('.modes button').forEach(x=>x.setAttribute('aria-pressed',x===b));
-}));
-const tol=document.getElementById('tol'),tolv=document.getElementById('tolv');
-tol.addEventListener('input',()=>{S.tol=+tol.value;tolv.textContent=tol.value;});
-const demoBtn=document.getElementById('demoBtn'),bgBtn=document.getElementById('bgBtn');
+$('clrBtn').addEventListener('click',()=>{S.samples=[];S.preset=false;A.fill(0);drawSw();});
+function group(row,attr,key){row.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+  S[key]=b.dataset[attr];A.fill(0);row.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  if(key==='maskSrc'){$('colorRow').style.display=S.maskSrc==='ai'?'none':'';if(S.maskSrc==='ai')loadAI();}
+}));}
+group($('modeRow'),'m','mode');group($('srcRow'),'s','maskSrc');
+const tol=$('tol');tol.addEventListener('input',()=>{S.tol=+tol.value;$('tolv').textContent=tol.value;});
+$('aiAssist').addEventListener('change',e=>{S.aiAssist=e.target.checked;});
+const demoBtn=$('demoBtn'),bgBtn=$('bgBtn'),recBtn=$('recBtn'),dl=$('dl');
 function stopCam(){if(vid.srcObject){vid.srcObject.getTracks().forEach(t=>t.stop());vid.srcObject=null;}}
-document.getElementById('camBtn').addEventListener('click',async()=>{
+function newSource(src){S.src=src;S.bg=null;S.samples=[];S.preset=false;A.fill(0);drawSw();demoBtn.hidden=bgBtn.hidden=recBtn.hidden=false;}
+$('camBtn').addEventListener('click',async()=>{
   try{
     const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:960},height:{ideal:540}},audio:false});
     stopCam();vid.removeAttribute('src');vid.srcObject=st;await vid.play();
-    S.src='cam';S.pick=null;S.bg=null;S.count=performance.now();
-    demoBtn.hidden=bgBtn.hidden=recBtn.hidden=false;
+    newSource('cam');S.count=performance.now();
     view.scrollIntoView({behavior:'smooth',block:'center'});
   }catch(err){hint.textContent='Camera not available here. Try the video option below.';}
 });
-const recBtn=document.getElementById('recBtn'),dl=document.getElementById('dl');let rec=null,chunks=[];
+bgBtn.addEventListener('click',()=>{if(S.src==='cam'){S.count=performance.now();return;}if(S.src!=='demo'&&drawVideo()){S.bg=wctx.getImageData(0,0,W,H).data.slice();A.fill(0);}});
+demoBtn.addEventListener('click',()=>{stopCam();vid.pause();S.src='demo';S.samples=[DEMO_RED];S.preset=true;A.fill(0);drawSw();demoBtn.hidden=bgBtn.hidden=recBtn.hidden=true;});
+let rec=null,chunks=[];
 recBtn.addEventListener('click',()=>{
   if(rec){rec.stop();return;}
   if(!view.captureStream||!window.MediaRecorder){hint.textContent='Recording is not supported in this browser.';return;}
@@ -279,12 +380,9 @@ recBtn.addEventListener('click',()=>{
     dl.download='invisibility-cloak.'+(rec.mimeType.includes('mp4')?'mp4':'webm');dl.hidden=false;rec=null;recBtn.textContent='Record';};
   rec.start();recBtn.textContent='Stop recording';dl.hidden=true;
 });
-demoBtn.addEventListener('click',()=>{stopCam();recBtn.hidden=true;S.src='demo';vid.pause();S.pick=ycc(200,16,46);sw.hidden=true;demoBtn.hidden=bgBtn.hidden=true;});
-bgBtn.addEventListener('click',()=>{if(S.src==='cam'){S.count=performance.now();return;}if(S.src!=='demo'&&drawVideo())S.bg=wctx.getImageData(0,0,W,H).data.slice();});
-document.getElementById('file').addEventListener('change',e=>{
+$('file').addEventListener('change',e=>{
   const f=e.target.files[0];if(!f)return;
-  stopCam();S.src='video';S.bg=null;S.pick=null;demoBtn.hidden=bgBtn.hidden=recBtn.hidden=false;
-  vid.src=URL.createObjectURL(f);
+  stopCam();newSource('video');vid.src=URL.createObjectURL(f);
   vid.addEventListener('loadeddata',()=>{vid.currentTime=.3;},{once:true});
   vid.addEventListener('seeked',()=>{
     if(drawVideo())S.bg=wctx.getImageData(0,0,W,H).data.slice();
@@ -292,6 +390,7 @@ document.getElementById('file').addEventListener('change',e=>{
   },{once:true});
   view.scrollIntoView({behavior:'smooth',block:'center'});
 });
+drawSw();
 }
 </script>
 </body>
