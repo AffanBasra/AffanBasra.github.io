@@ -39,6 +39,7 @@ input[type=range]{accent-color:var(--acc);width:180px;height:44px}
 <section class="band">
   <h1>Invisibility cloak, running live</h1>
   <p>The red cloth disappears and you see the room behind it. Tap anything on the screen, like the blue shirt, to make that color vanish instead. Press "Use my camera" to try it on yourself.</p>
+  <p style="font-size:14px">Best results: hold up a bright, plain cloth or towel (green, blue or red). Move fully out of view during the 5 second countdown so it can save the empty background.</p>
   <div class="stage">
     <canvas id="view" width="480" height="270" aria-label="Live invisibility cloak effect"></canvas>
     <div class="hint" id="hint"></div>
@@ -48,17 +49,19 @@ input[type=range]{accent-color:var(--acc);width:180px;height:44px}
     <button data-m="predator" aria-pressed="false">Predator</button>
     <button data-m="portal" aria-pressed="false">Portal</button>
     <button data-m="thermal" aria-pressed="false">Thermal</button>
+    <button data-m="mask" aria-pressed="false">Show mask</button>
     <button data-m="off" aria-pressed="false">Effect off</button>
   </div>
   <div class="row">
     <label for="tol">Color tolerance</label>
     <input id="tol" type="range" min="6" max="45" value="12">
     <span id="tolv">12</span>
+    <span id="sw" hidden title="Picked color" style="width:28px;height:28px;border-radius:50%;border:2px solid #fff"></span>
     <button id="camBtn">Use my camera</button>
     <button id="recBtn" hidden>Record</button>
     <a id="dl" hidden style="color:var(--acc);font-weight:600">Download clip</a>
     <button id="demoBtn" hidden>Back to demo scene</button>
-    <button id="bgBtn" hidden>Use this frame as background</button>
+    <button id="bgBtn" hidden>Recapture background</button>
   </div>
 </section>
 
@@ -106,6 +109,7 @@ const W=480,H=270,N=W*H;
 const view=document.getElementById('view'),vctx=view.getContext('2d');
 const work=document.createElement('canvas');work.width=W;work.height=H;
 const wctx=work.getContext('2d',{willReadFrequently:true});
+const sw=document.getElementById('sw');
 const sc=document.createElement('canvas');sc.width=W;sc.height=H;
 const sctx=sc.getContext('2d',{willReadFrequently:true});
 const hint=document.getElementById('hint'),vid=document.getElementById('vid');
@@ -155,11 +159,18 @@ function blur(a,b,r){
   for(let x=0;x<W;x++){let s=0;for(let y=-r;y<=r;y++)s+=b[Math.min(H-1,Math.max(0,y))*W+x];
     for(let y=0;y<H;y++){a[y*W+x]=s/(2*r+1);s+=b[Math.min(H-1,y+r+1)*W+x]-b[Math.max(0,y-r)*W+x];}}
 }
-function mask(d){
-  const [ph,ps,pv]=S.pick,tol=S.tol*2,smin=Math.max(.22,ps-.45),vmin=Math.max(.12,pv-.5);
+const ycc=(r,g,b)=>[.299*r+.587*g+.114*b,-.169*r-.331*g+.5*b,.5*r-.419*g-.081*b];
+function mask(d,bg){
+  const [py,pb,pr]=S.pick,ct=S.tol*1.3,ct2=ct*ct,yt=70+S.tol*2;
   for(let i=0,j=0;i<N;i++,j+=4){
-    const [h,s,v]=hsv(d[j],d[j+1],d[j+2]);let dh=Math.abs(h-ph);dh=Math.min(dh,360-dh);
-    raw[i]=(dh<tol&&s>smin&&v>vmin)?1:0;
+    const r=d[j],g=d[j+1],b=d[j+2];
+    const y=.299*r+.587*g+.114*b,cb=-.169*r-.331*g+.5*b,cr=.5*r-.419*g-.081*b;
+    // brightness-normalised chroma so shadows on the cloth still match
+    const k=Math.max(30,py)/Math.max(30,y),db=cb*k-pb,dr=cr*k-pr;
+    let hit=(db*db+dr*dr<ct2)&&Math.abs(y-py)<yt;
+    // ignore pixels that look the same as the saved background
+    if(hit&&bg&&Math.abs(r-bg[j])+Math.abs(g-bg[j+1])+Math.abs(b-bg[j+2])<45)hit=false;
+    raw[i]=hit?1:0;
   }
   blur(raw,tmp,2);blur(raw,tmp,3);
   for(let i=0;i<N;i++){const v=(raw[i]-.25)/.5;A[i]=v<0?0:v>1?1:v;}
@@ -183,7 +194,8 @@ function render(d,bg,t){
   const sp=m==='portal'?stars():null;
   for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++){
     const j=i*4,a=A[i];let r=d[j],g=d[j+1],b=d[j+2];
-    if(m==='thermal'){
+    if(m==='mask'){const v=a*255;r=d[j]*.25+v;g=d[j+1]*.25+v;b=d[j+2]*.25+v;}
+    else if(m==='thermal'){
       const [hr,hg,hb]=jet((.3*r+.59*g+.11*b)/255),[cr,cg,cb]=jet((.3*bg[j]+.59*bg[j+1]+.11*bg[j+2])/765);
       r=hr+(cr-hr)*a;g=hg+(cg-hg)*a;b=hb+(cb-hb)*a;
     }else if(a>0){
@@ -216,9 +228,9 @@ function tick(now){
   if(S.src==='demo'){room(wctx);person(wctx,W/2+Math.sin(t*.6)*130,t);bg=demoBg;}
   else if(S.src==='cam'&&S.count){
     if(!drawVideo()){requestAnimationFrame(tick);return;}
-    const left=3-(now-S.count)/1000;
+    const left=5-(now-S.count)/1000;
     if(left<=0){S.bg=wctx.getImageData(0,0,W,H).data.slice();S.count=0;}
-    else{vctx.putImageData(wctx.getImageData(0,0,W,H),0,0);hint.textContent='Step out of view: '+Math.ceil(left);requestAnimationFrame(tick);return;}
+    else{vctx.putImageData(wctx.getImageData(0,0,W,H),0,0);hint.textContent='Move fully out of view: '+Math.ceil(left);requestAnimationFrame(tick);return;}
     bg=S.bg;
   }
   else{if(!drawVideo()){requestAnimationFrame(tick);return;}bg=S.bg;}
@@ -226,10 +238,10 @@ function tick(now){
   if(!bg){hint.textContent='Getting the background...';vctx.putImageData(new ImageData(d,W,H),0,0);}
   else if(!S.pick){hint.textContent='Tap the cloth to pick its color';vctx.putImageData(new ImageData(d,W,H),0,0);}
   else if(S.mode==='off'){hint.textContent='';vctx.putImageData(new ImageData(d,W,H),0,0);}
-  else{hint.textContent='';mask(d);render(d,bg,t);}
+  else{hint.textContent='';mask(d,bg);render(d,bg,t);}
   requestAnimationFrame(tick);
 }
-S.pick=[352,.92,.78];
+S.pick=ycc(200,16,46);
 requestAnimationFrame(tick);
 
 /* ---------- controls ---------- */
@@ -238,7 +250,7 @@ view.addEventListener('pointerdown',e=>{
   const cx=Math.round((e.clientX-r.left)/r.width*W),cy=Math.round((e.clientY-r.top)/r.height*H);
   let rs=0,gs=0,bs=0,n=0;
   for(let y=cy-2;y<=cy+2;y++)for(let x=cx-2;x<=cx+2;x++){if(x<0||y<0||x>=W||y>=H)continue;const j=(y*W+x)*4;rs+=S.last[j];gs+=S.last[j+1];bs+=S.last[j+2];n++;}
-  if(n)S.pick=hsv(rs/n,gs/n,bs/n);
+  if(n){S.pick=ycc(rs/n,gs/n,bs/n);sw.style.background=`rgb(${rs/n|0},${gs/n|0},${bs/n|0})`;sw.hidden=false;}
 });
 document.querySelectorAll('.modes button').forEach(b=>b.addEventListener('click',()=>{
   S.mode=b.dataset.m;document.querySelectorAll('.modes button').forEach(x=>x.setAttribute('aria-pressed',x===b));
@@ -267,8 +279,8 @@ recBtn.addEventListener('click',()=>{
     dl.download='invisibility-cloak.'+(rec.mimeType.includes('mp4')?'mp4':'webm');dl.hidden=false;rec=null;recBtn.textContent='Record';};
   rec.start();recBtn.textContent='Stop recording';dl.hidden=true;
 });
-demoBtn.addEventListener('click',()=>{stopCam();recBtn.hidden=true;S.src='demo';vid.pause();S.pick=[352,.92,.78];demoBtn.hidden=bgBtn.hidden=true;});
-bgBtn.addEventListener('click',()=>{if(S.src!=='demo'&&drawVideo())S.bg=wctx.getImageData(0,0,W,H).data.slice();});
+demoBtn.addEventListener('click',()=>{stopCam();recBtn.hidden=true;S.src='demo';vid.pause();S.pick=ycc(200,16,46);sw.hidden=true;demoBtn.hidden=bgBtn.hidden=true;});
+bgBtn.addEventListener('click',()=>{if(S.src==='cam'){S.count=performance.now();return;}if(S.src!=='demo'&&drawVideo())S.bg=wctx.getImageData(0,0,W,H).data.slice();});
 document.getElementById('file').addEventListener('change',e=>{
   const f=e.target.files[0];if(!f)return;
   stopCam();S.src='video';S.bg=null;S.pick=null;demoBtn.hidden=bgBtn.hidden=recBtn.hidden=false;
